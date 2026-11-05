@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>給料の使いみち</title>
+<meta name="description" content="手取りから支出を入れていくと残額が減っていく、給料の使いみちを考えるアプリ。">
+<meta name="theme-color" content="#0e3b34" id="theme-color">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="使いみち">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&amp;text=0123456789%2C-%E5%86%86&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&amp;display=swap">
+<style>
+:root {
+  /* 通帳の1ページ。上が残高の表示窓、下が罫線の明細。金額だけ通帳の印字のようなドット字にする。 */
+  --ink: #0e3b34;
+  --paper: #eef5f0;
+  --band: #e1eee6;
+  --rule: #b4cfc2;
+  --muted: #4f6a60;
+  --window: #0e3b34;
+  --window-text: #c8f5da;
+  --window-sub: #9ad1b6;
+  --window-bar: #63d49a;
+  --window-track: #245a4f;
+  --over: #8f1d12;
+  --over-text: #ffe4dd;
+  --over-sub: #ffc4b8;
+  --over-bar: #ff9d87;
+  --over-track: #b23a2d;
+  --font-digit: "DotGothic16", ui-monospace, "Courier New", monospace;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+#app {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+
+/* 残額の表示窓 */
+#window {
+  flex: none;
+  display: grid;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left));
+  background: var(--window);
+  color: var(--window-text);
+  transition: background-color .2s;
+}
+#window.over {
+  --window: var(--over);
+  --window-text: var(--over-text);
+  --window-sub: var(--over-sub);
+  --window-bar: var(--over-bar);
+  --window-track: var(--over-track);
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--window-sub);
+}
+.income {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--window-sub);
+}
+.income-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px dashed var(--window-sub);
+  border-radius: 6px;
+  color: var(--window-text);
+}
+.income-box:focus-within {
+  border-style: solid;
+  border-color: var(--window-text);
+}
+#income {
+  width: 92px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-digit);
+  font-size: 18px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.income-box svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.remain-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--window-sub);
+}
+#deficit {
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--window-text);
+  color: var(--over);
+  font-size: 12px;
+  font-weight: 700;
+}
+.remain {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: -6px;
+  white-space: nowrap;
+  font-family: var(--font-digit);
+  line-height: 1.1;
+}
+#remain {
+  font-size: clamp(40px, 13vw, 56px);
+  font-variant-numeric: tabular-nums;
+}
+#remain.long { font-size: 32px; }
+.remain-yen { font-size: 22px; }
+.bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--window-track);
+}
+#bar-fill {
+  width: 0;
+  height: 100%;
+  background: var(--window-bar);
+  transition: width .2s;
+}
+#used-line {
+  margin-top: -4px;
+  font-size: 13px;
+  color: var(--window-sub);
+  text-align: right;
+}
+/* キーボードが開いて画面が狭いときは、残額とバーだけ残す */
+#app.compact #window { gap: 6px; padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 8px; }
+#app.compact .top, #app.compact #used-line { display: none; }
+#app.compact .remain-wrap { display: flex; align-items: baseline; justify-content: space-between; }
+#app.compact .remain { margin-top: 0; }
+#app.compact #remain { font-size: 32px; }
+#app.compact .remain-yen { font-size: 16px; }
+#app.compact .bar { height: 5px; }
+
+/* 明細 */
+#list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+  border-bottom: 1px solid var(--rule);
+}
+.row:nth-child(even) { background: var(--band); }
+.row:focus-within { background: #fff; box-shadow: inset 4px 0 0 var(--ink); }
+.row label {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.row label small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.row.filled label { font-weight: 700; }
+.amount {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.amount input {
+  width: 132px;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px dashed var(--muted);
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-digit);
+  font-size: 22px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.amount input::placeholder { color: var(--muted); opacity: .55; }
+.amount input:focus { border-bottom: 2px solid var(--ink); }
+.amount span { font-size: 14px; color: var(--muted); }
+
+.actions {
+  display: grid;
+  gap: 10px;
+  padding: 18px calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+button {
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button[hidden] { display: none; }
+.note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+
+dialog {
+  width: min(320px, calc(100vw - 48px));
+  padding: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+dialog::backdrop { background: rgba(14, 59, 52, .55); }
+dialog p { margin: 0 0 16px; font-size: 15px; line-height: 1.6; }
+.dialog-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#clear-ok { background: var(--over); border-color: var(--over); color: #fff; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  #window, #bar-fill { transition: none; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="window" aria-label="残額">
+    <div class="top">
+      <h1>給料の使いみち</h1>
+      <div class="income">
+        <label for="income">手取り</label>
+        <div class="income-box">
+          <input id="income" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" aria-label="手取り額（円）">
+          <span>円</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg>
+        </div>
+      </div>
+    </div>
+    <div class="remain-wrap">
+      <div class="remain-label">残額 <span id="deficit" hidden>赤字</span></div>
+      <div class="remain" aria-live="polite" aria-atomic="true">
+        <span id="remain">0</span><span class="remain-yen">円</span>
+      </div>
+    </div>
+    <div class="bar" aria-hidden="true"><div id="bar-fill"></div></div>
+    <div id="used-line"></div>
+  </section>
+
+  <main id="list">
+    <div id="rows"></div>
+    <div class="actions">
+      <button id="clear" type="button">金額を全部消す</button>
+      <button id="restore-income" type="button" hidden></button>
+      <p class="note" id="storage-note"></p>
+    </div>
+  </main>
+</div>
+
+<dialog id="clear-dialog" aria-labelledby="clear-text">
+  <p id="clear-text">入力した金額を全部消します。手取りはそのまま残ります。</p>
+  <div class="dialog-buttons">
+    <button id="clear-cancel" type="button">やめる</button>
+    <button id="clear-ok" type="button">消す</button>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  var DEFAULT_INCOME = 217605;
+  var MAX_DIGITS = 9;
+  var STORAGE_KEY = 'kyuryo-tsukaimichi-v1';
+  var COMPACT_BELOW = 500;
+
+  var CATEGORIES = [
+    { id: 'food', name: '食費' },
+    { id: 'daily', name: '日用品' },
+    { id: 'hobby', name: '趣味・娯楽' },
+    { id: 'social', name: '交際費' },
+    { id: 'transport', name: '交通費' },
+    { id: 'beauty', name: '衣服・美容' },
+    { id: 'health', name: '健康医療' },
+    { id: 'education', name: '教養教育' },
+    { id: 'special', name: '特別な支出', note: '（大きな買い物）' },
+    { id: 'utility', name: '水道光熱費' },
+    { id: 'telecom', name: '通信費' },
+    { id: 'housing', name: '住宅費' },
+    { id: 'tax', name: '税金・社会保険' },
+    { id: 'insurance', name: '保険料' },
+    { id: 'saving', name: '貯蓄・投資' },
+    { id: 'other', name: 'その他' }
+  ];
+
+  var el = {
+    app: document.getElementById('app'),
+    win: document.getElementById('window'),
+    income: document.getElementById('income'),
+    remain: document.getElementById('remain'),
+    deficit: document.getElementById('deficit'),
+    bar: document.getElementById('bar-fill'),
+    used: document.getElementById('used-line'),
+    list: document.getElementById('list'),
+    rows: document.getElementById('rows'),
+    clear: document.getElementById('clear'),
+    restore: document.getElementById('restore-income'),
+    note: document.getElementById('storage-note'),
+    dialog: document.getElementById('clear-dialog'),
+    clearOk: document.getElementById('clear-ok'),
+    clearCancel: document.getElementById('clear-cancel'),
+    theme: document.getElementById('theme-color')
+  };
+
+  var state = { income: DEFAULT_INCOME, amounts: {} };
+  var storageWorks = true;
+  var incomeBeforeEdit = DEFAULT_INCOME;
+  var reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- 計算と表示の整形 ---------- */
+
+  // 全角数字を半角にして数字だけ残す。先頭の0は落とし、桁数を制限する。
+  function toDigits(text) {
+    var half = String(text).replace(/[０-９]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+    });
+    return half.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITS);
+  }
+
+  function format(n) {
+    return (n < 0 ? '-' : '') + Math.abs(n).toLocaleString('ja-JP');
+  }
+
+  function totalUsed() {
+    return CATEGORIES.reduce(function (sum, c) {
+      return sum + (state.amounts[c.id] || 0);
+    }, 0);
+  }
+
+  /* ---------- 保存 ---------- */
+
+  function load() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (!saved) return;
+      if (Number.isFinite(saved.income) && saved.income >= 0) state.income = saved.income;
+      CATEGORIES.forEach(function (c) {
+        var v = saved.amounts && saved.amounts[c.id];
+        if (Number.isFinite(v) && v > 0) state.amounts[c.id] = v;
+      });
+    } catch (e) {
+      storageWorks = false;
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      storageWorks = false;
+      renderNote();
+    }
+  }
+
+  function renderNote() {
+    el.note.textContent = storageWorks
+      ? '入力した内容はこの端末の中にだけ保存されます。'
+      : 'この画面では入力を保存できません。閉じると消えます。';
+  }
+
+  /* ---------- 画面の更新 ---------- */
+
+  function renderSummary() {
+    var used = totalUsed();
+    var rest = state.income - used;
+    var over = rest < 0;
+    var text = format(rest);
+    var percent = state.income > 0 ? Math.round(used / state.income * 100) : (used > 0 ? 100 : 0);
+
+    if (el.remain.textContent !== text && !reduceMotion && el.remain.animate) {
+      el.remain.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 160 });
+    }
+    el.remain.textContent = text;
+    el.remain.classList.toggle('long', text.length > 11);
+    el.win.classList.toggle('over', over);
+    el.deficit.hidden = !over;
+    el.bar.style.width = Math.min(percent, 100) + '%';
+    el.used.textContent = '使った額 ' + format(used) + '円（' + percent + '%）';
+    el.theme.setAttribute('content', over ? '#8f1d12' : '#0e3b34');
+
+    el.restore.hidden = state.income === DEFAULT_INCOME;
+    el.restore.textContent = '手取りを' + format(DEFAULT_INCOME) + '円に戻す';
+  }
+
+  function renderInputs() {
+    el.income.value = format(state.income);
+    CATEGORIES.forEach(function (c) {
+      var input = document.getElementById('amt-' + c.id);
+      var v = state.amounts[c.id] || 0;
+      input.value = v ? format(v) : '';
+      input.closest('.row').classList.toggle('filled', v > 0);
+    });
+  }
+
+  function buildRows() {
+    CATEGORIES.forEach(function (c) {
+      var row = document.createElement('div');
+      row.className = 'row';
+
+      var label = document.createElement('label');
+      label.htmlFor = 'amt-' + c.id;
+      label.textContent = c.name;
+      if (c.note) {
+        var small = document.createElement('small');
+        small.textContent = c.note;
+        label.appendChild(small);
+      }
+
+      var amount = document.createElement('div');
+      amount.className = 'amount';
+
+      var input = document.createElement('input');
+      input.id = 'amt-' + c.id;
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.autocomplete = 'off';
+      input.placeholder = '0';
+      input.enterKeyHint = 'next';
+      input.setAttribute('aria-label', c.name + '（円）');
+
+      var yen = document.createElement('span');
+      yen.textContent = '円';
+
+      amount.appendChild(input);
+      amount.appendChild(yen);
+      row.appendChild(label);
+      row.appendChild(amount);
+      el.rows.appendChild(row);
+
+      wireInput(input, function (n) {
+        if (n > 0) state.amounts[c.id] = n;
+        else delete state.amounts[c.id];
+        row.classList.toggle('filled', n > 0);
+      });
+    });
+  }
+
+  /* ---------- 入力 ---------- */
+
+  // 入力欄に3桁カンマを付け直す。カーソルは右から数えた数字の位置を保つ。
+  function reformat(input) {
+    var caret = input.selectionStart === null ? input.value.length : input.selectionStart;
+    var digitsRightOfCaret = toDigits('1' + input.value.slice(caret)).length - 1;
+    var digits = toDigits(input.value);
+    var formatted = digits ? format(Number(digits)) : '';
+    input.value = formatted;
+
+    var pos = formatted.length;
+    var seen = 0;
+    while (pos > 0 && seen < digitsRightOfCaret) {
+      pos -= 1;
+      if (/\d/.test(formatted.charAt(pos))) seen += 1;
+    }
+    try { input.setSelectionRange(pos, pos); } catch (e) { /* 非対応の環境はカーソル位置を諦める */ }
+    return digits ? Number(digits) : 0;
+  }
+
+  function wireInput(input, onValue) {
+    function apply() {
+      onValue(reformat(input));
+      renderSummary();
+      save();
+    }
+    input.addEventListener('input', function (e) {
+      if (!e.isComposing) apply();
+    });
+    input.addEventListener('compositionend', apply);
+    // タップしたら全選択して、そのまま打てば置き換わるようにする
+    input.addEventListener('focus', function () {
+      setTimeout(function () {
+        if (document.activeElement === input) {
+          try { input.setSelectionRange(0, input.value.length); } catch (e) { /* 同上 */ }
+        }
+      }, 0);
+    });
+  }
+
+  function focusNext(input) {
+    var inputs = Array.prototype.slice.call(el.rows.querySelectorAll('input'));
+    var next = inputs[inputs.indexOf(input) + 1];
+    if (next) next.focus();
+    else input.blur();
+  }
+
+  function wireIncome() {
+    wireInput(el.income, function (n) { state.income = n; });
+    el.income.addEventListener('focus', function () {
+      incomeBeforeEdit = state.income;
+    });
+    el.income.addEventListener('blur', function () {
+      // 空のまま離れたら、打つ前の金額に戻す
+      if (el.income.value === '') {
+        state.income = incomeBeforeEdit;
+        el.income.value = format(state.income);
+        renderSummary();
+        save();
+      }
+    });
+    el.income.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') el.income.blur();
+    });
+  }
+
+  /* ---------- キーボードが開いても残額を見せる ---------- */
+
+  function activeRowInput() {
+    var a = document.activeElement;
+    return a && a.closest && a.closest('.row') ? a : null;
+  }
+
+  function centerRow(input) {
+    var row = input.closest('.row');
+    var listBox = el.list.getBoundingClientRect();
+    var rowBox = row.getBoundingClientRect();
+    el.list.scrollTop += rowBox.top - listBox.top - (listBox.height - rowBox.height) / 2;
+  }
+
+  function fitToViewport() {
+    var vv = window.visualViewport;
+    var height = vv ? vv.height : window.innerHeight;
+    if (vv) {
+      el.app.style.height = vv.height + 'px';
+      el.app.style.transform = 'translateY(' + vv.offsetTop + 'px)';
+    }
+    var input = activeRowInput();
+    el.app.classList.toggle('compact', !!input && height < COMPACT_BELOW);
+    if (input) centerRow(input);
+  }
+
+  /* ---------- 起動 ---------- */
+
+  function wireButtons() {
+    el.rows.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        focusNext(e.target);
+      }
+    });
+    el.clear.addEventListener('click', function () {
+      el.dialog.showModal();
+    });
+    el.clearCancel.addEventListener('click', function () {
+      el.dialog.close();
+    });
+    el.clearOk.addEventListener('click', function () {
+      state.amounts = {};
+      el.dialog.close();
+      renderInputs();
+      renderSummary();
+      save();
+      el.list.scrollTop = 0;
+    });
+    el.restore.addEventListener('click', function () {
+      state.income = DEFAULT_INCOME;
+      renderInputs();
+      renderSummary();
+      save();
+    });
+  }
+
+  load();
+  buildRows();
+  wireIncome();
+  wireButtons();
+  renderInputs();
+  renderSummary();
+  renderNote();
+
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', fitToViewport);
+    visualViewport.addEventListener('scroll', fitToViewport);
+  }
+  window.addEventListener('resize', fitToViewport);
+  document.addEventListener('focusin', function () { setTimeout(fitToViewport, 60); });
+  document.addEventListener('focusout', function () { setTimeout(fitToViewport, 60); });
+  fitToViewport();
+
+  // 公開先（https）でだけオフライン対応を有効にする
+  try {
+    if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+  } catch (e) { /* 使えない環境ではオフライン対応なしで動かす */ }
+})();
+</script>
+</body>
+</html>
