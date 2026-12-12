@@ -3,7 +3,9 @@
 //       cache:'no-cache' で毎回サーバーに確認するので、GitHub Pagesの10分キャッシュに引っかからない。
 //       Webフォントは「キャッシュ優先・裏で更新」で、オフラインでも同じ見た目にする。
 // ASSETS にファイルを足したら CACHE の v番号を上げること。
-const CACHE = 'kyuryo-tsukaimichi-v1';
+const CACHE = 'kyuryo-tsukaimichi-v2';
+// 同じ masatopapa.github.io のほかのゲームと保存場所を共有しているので、消すのは自分の古い版だけ（2026-12-12）
+const PREFIX = 'kyuryo-tsukaimichi-';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -14,7 +16,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
